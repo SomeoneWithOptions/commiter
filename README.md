@@ -96,12 +96,20 @@ Run `c --help` or `c -h` for a brief description of every option. Help works out
 
 ### Agent workflow
 
-Stage the files you intend to commit, generate a suggestion into a file outside the repository, then let the agent read and edit that file:
+Stage the files you intend to commit, generate a suggestion, review or edit it, then commit it with `--message` (or `--message-file` for longer bodies):
 
 ```bash
 git add src/main.go
-c --staged --suggest > /tmp/commit-message.txt
+c --staged --suggest
+# fix(auth): refresh expired tokens before retrying
 
+c --staged -m "fix(auth): refresh expired tokens before retrying"
+```
+
+For a multi-paragraph body, write the message to a file outside the repository and let the agent read and edit that file:
+
+```bash
+c --staged --suggest > /tmp/commit-message.txt
 # Read/edit /tmp/commit-message.txt, then commit it:
 c --staged --message-file /tmp/commit-message.txt
 ```
@@ -142,13 +150,24 @@ c --suggest
 c --staged --suggest > /tmp/commit-message.txt
 ```
 
-Cannot combine with `--dry-run`, `--edit`, `--push`, or `--message-file`.
+Cannot combine with `--dry-run`, `--edit`, `--push`, `--message`, or `--message-file`.
+
+#### `--message <text>`, `-m <text>`
+
+Commit the supplied message. Skip AI generation and config loading, so no API key is required. Multiline messages and letter case are preserved, subject to Git's normal message cleanup. Empty or NUL-containing messages fail before staging changes. No editor or spinner opens.
+
+By default, stage and commit all changes. Add `--staged` to commit only staged changes, `--dry-run` to preview, or `--push` to push after committing. Cannot combine with `--message-file` or `--edit`.
+
+```bash
+c --staged -m "fix(auth): refresh expired tokens before retrying"
+c -m "$(c --suggest)" --push
+```
 
 #### `--message-file <path|->`
 
 Read the final message from a file, or use `-` to read stdin. Skip AI generation and config loading, so no API key is required. Multiline bodies and letter case are preserved, subject to Git's normal message cleanup. Empty, unreadable, or NUL-containing messages fail before staging changes. No editor or spinner opens.
 
-By default, stage and commit all changes. Add `--staged` to commit only staged changes, `--dry-run` to preview the diff and supplied message, or `--push` to push after committing. Cannot combine with `--edit`; edit the file first.
+By default, stage and commit all changes. Add `--staged` to commit only staged changes, `--dry-run` to preview the diff and supplied message, or `--push` to push after committing. Cannot combine with `--message` or `--edit`; edit the file first.
 
 ```bash
 c --staged --message-file /tmp/commit-message.txt
@@ -188,7 +207,7 @@ c --staged --message-file /tmp/commit-message.txt --push
 
 #### `--model <id>`
 
-Choose the OpenRouter model for generation. Overrides `openrouter.model` from the config. Fails if neither is set. Ignored when using `--message-file`.
+Choose the OpenRouter model for generation. Overrides `openrouter.model` from the config. Fails if neither is set. Ignored when using `--message` or `--message-file`.
 
 ```bash
 c --model "openrouter/free" --staged --suggest
@@ -198,7 +217,7 @@ c --model "openrouter/free" --staged --suggest
 
 Choose a different JSON config file for the API key and model. By default, use `commiter/config.json` inside the platform user config directory: on Linux, `$XDG_CONFIG_HOME/commiter/config.json` when set, otherwise `~/.config/commiter/config.json`.
 
-Config credentials take precedence over `OPENROUTER_API_KEY`; empty or placeholder credentials fall back to the environment. An explicitly supplied missing or invalid config fails. Unix config files must have private permissions (`chmod 600`). Literal keys and `op://` 1Password references are supported, as described above. Ignored when using `--message-file`.
+Config credentials take precedence over `OPENROUTER_API_KEY`; empty or placeholder credentials fall back to the environment. An explicitly supplied missing or invalid config fails. Unix config files must have private permissions (`chmod 600`). Literal keys and `op://` 1Password references are supported, as described above. Ignored when using `--message` or `--message-file`.
 
 ```bash
 c --config ~/.config/commiter/work.json --staged --suggest

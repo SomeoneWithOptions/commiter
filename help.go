@@ -14,6 +14,7 @@ USAGE
 OPTIONS
   --staged               Commit only changes already staged with git add.
   --suggest              Print the generated message without committing.
+  --message, -m <text>   Commit this message. Skips AI; no API key needed.
   --message-file <path>  Commit a message from a file; - reads stdin. Skips AI.
   --dry-run              Show the diff and message without committing or pushing.
   --edit                 Review or edit the message in Git's editor before committing.
@@ -29,8 +30,8 @@ CONFIG
 
 NOTES
   Default: stage all changes, generate a message, and commit. No push.
-  --suggest cannot combine with --dry-run, --edit, --push, or --message-file.
-  --message-file cannot combine with --edit.
+  --suggest cannot combine with --dry-run, --edit, --push, --message, or --message-file.
+  --message and --message-file cannot combine with each other or with --edit.
 
 EXIT CODES
   0  success           4  config, API key, or model missing

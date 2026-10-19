@@ -87,7 +87,7 @@ func TestHelpOutsideRepository(t *testing.T) {
 		if err := run([]string{arg}, strings.NewReader(""), &stdout, &stderr); err != nil {
 			t.Fatal(err)
 		}
-		for _, want := range []string{"--staged", "--suggest", "--message-file", "--dry-run", "--edit", "--push", "--model", "--config", "--help", "--version", "OpenRouter model", "openrouter.model", "--message-file cannot combine with --edit", "EXIT CODES"} {
+		for _, want := range []string{"--staged", "--suggest", "--message-file", "--dry-run", "--edit", "--push", "--model", "--config", "--help", "--version", "OpenRouter model", "openrouter.model", "--message-file cannot combine with each other or with --edit", "--message, -m", "EXIT CODES"} {
 			if !strings.Contains(stdout.String(), want) {
 				t.Errorf("help missing %q", want)
 			}
@@ -105,6 +105,8 @@ func TestInvalidOptionsBeforeGit(t *testing.T) {
 		{"--suggest", "--dry-run"}, {"--suggest", "--message-file", "x"},
 		{"--message-file", "x", "--edit"}, {"--message-file="},
 		{"--message-file"}, {"--unknown"}, {"unexpected"},
+		{"--suggest", "-m", "x"}, {"-m", "x", "--edit"}, {"-m", "x", "--message-file", "y"},
+		{"--message", ""}, {"-m", " \n"}, {"-m", "bad\x00msg"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
@@ -424,5 +426,31 @@ func TestCommitPrintsShaAndBranch(t *testing.T) {
 	want := "fix: update\n\nCommitted " + short + " on " + branch + ".\n"
 	if stdout.String() != want {
 		t.Errorf("stdout = %q, want %q", stdout.String(), want)
+	}
+}
+
+func TestInlineMessageCommitsWithoutAPI(t *testing.T) {
+	for _, flagName := range []string{"-m", "--message"} {
+		t.Run(flagName, func(t *testing.T) {
+			setupRepo(t)
+			writeInTest(t, "tracked.txt", "changed\n")
+			gitInTest(t, "add", "tracked.txt")
+			writeInTest(t, "new.txt", "new\n")
+			message := "fix(auth): preserve Upload body\n\nKeep API payload intact.\n"
+			calls := mockGeneration(t, "", true)
+			var stdout, stderr bytes.Buffer
+			if err := run([]string{"--staged", flagName, message, "--config", "missing-config.json"}, strings.NewReader(""), &stdout, &stderr); err != nil {
+				t.Fatal(err)
+			}
+			if *calls != 0 || stderr.Len() != 0 {
+				t.Fatalf("unexpected generation/progress: calls=%d stderr=%q", *calls, stderr.String())
+			}
+			if got := gitInTest(t, "log", "-1", "--format=%B"); strings.TrimSpace(got) != strings.TrimSpace(message) {
+				t.Fatalf("message changed: %q", got)
+			}
+			if files := gitInTest(t, "show", "--format=", "--name-only", "HEAD"); strings.Contains(files, "new.txt") {
+				t.Errorf("--staged committed untracked file: %q", files)
+			}
+		})
 	}
 }

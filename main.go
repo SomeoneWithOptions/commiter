@@ -26,6 +26,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (runErr error
 	edit := flags.Bool("edit", false, "Open Git's editor before committing")
 	suggest := flags.Bool("suggest", false, "Print only the generated message without committing")
 	messageFile := flags.String("message-file", "", "Read message from a file, or - for stdin; skip AI generation")
+	var inlineMessage string
+	flags.StringVar(&inlineMessage, "message", "", "Use this commit message; skip AI generation")
+	flags.StringVar(&inlineMessage, "m", "", "Use this commit message; skip AI generation")
 	var help bool
 	flags.BoolVar(&help, "help", false, "Show detailed help and examples")
 	flags.BoolVar(&help, "h", false, "Show detailed help and examples")
@@ -42,20 +45,28 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (runErr error
 	if flags.NArg() != 0 {
 		return usageErrorf("unexpected argument %q; use --help for usage", flags.Arg(0))
 	}
-	messageFileSet := false
+	messageFileSet, inlineMessageSet := false, false
 	flags.Visit(func(f *flag.Flag) {
-		if f.Name == "message-file" {
+		switch f.Name {
+		case "message-file":
 			messageFileSet = true
+		case "message", "m":
+			inlineMessageSet = true
 		}
 	})
 	if messageFileSet && *messageFile == "" {
 		return usageErrorf("--message-file requires a path or - for stdin")
 	}
-	if *suggest && (*dryRun || *edit || *pushChanges || messageFileSet) {
-		return usageErrorf("--suggest cannot be combined with --dry-run, --edit, --push, or --message-file")
+	if messageFileSet && inlineMessageSet {
+		return usageErrorf("--message cannot be combined with --message-file")
 	}
-	if messageFileSet && *edit {
-		return usageErrorf("--message-file cannot be combined with --edit; edit the file before committing")
+	// messageSupplied means the caller provided the message, so AI generation and config are skipped.
+	messageSupplied := messageFileSet || inlineMessageSet
+	if *suggest && (*dryRun || *edit || *pushChanges || messageSupplied) {
+		return usageErrorf("--suggest cannot be combined with --dry-run, --edit, --push, --message, or --message-file")
+	}
+	if messageSupplied && *edit {
+		return usageErrorf("--message and --message-file cannot be combined with --edit; edit the message before committing")
 	}
 
 	// Validate supplied messages before touching the index or calling Git.
@@ -66,6 +77,11 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (runErr error
 		if err != nil {
 			return err
 		}
+	} else if inlineMessageSet {
+		if err := validateCommitMessage(inlineMessage, "--message"); err != nil {
+			return err
+		}
+		message = inlineMessage
 	}
 	if err := isGitRepo(); err != nil {
 		return err
@@ -74,7 +90,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (runErr error
 	var spinner *Spinner
 	// Agent-oriented modes never emit a spinner. Other progress goes to stderr.
 	progress := func(text string) {
-		if *suggest || messageFileSet {
+		if *suggest || messageSupplied {
 			return
 		}
 		if spinner == nil {
@@ -133,7 +149,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (runErr error
 	if err != nil {
 		return err
 	}
-	if !messageFileSet {
+	if !messageSupplied {
 		progress("Generating commit message...")
 		message, err = generateCommitMessageWithConfig(diff, *model, *configPath)
 		if err != nil {
@@ -193,11 +209,18 @@ func readCommitMessage(path string, stdin io.Reader) (string, error) {
 		return "", usageErrorf("failed to read commit message from %q: %w", path, err)
 	}
 	message := string(data)
-	if strings.TrimSpace(message) == "" {
-		return "", usageErrorf("commit message from %q is empty", path)
-	}
-	if strings.ContainsRune(message, '\x00') {
-		return "", usageErrorf("commit message from %q contains a NUL byte", path)
+	if err := validateCommitMessage(message, fmt.Sprintf("%q", path)); err != nil {
+		return "", err
 	}
 	return message, nil
+}
+
+func validateCommitMessage(message, source string) error {
+	if strings.TrimSpace(message) == "" {
+		return usageErrorf("commit message from %s is empty", source)
+	}
+	if strings.ContainsRune(message, '\x00') {
+		return usageErrorf("commit message from %s contains a NUL byte", source)
+	}
+	return nil
 }
