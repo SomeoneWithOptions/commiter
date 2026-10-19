@@ -29,6 +29,15 @@ OPTIONS
   --help, -h             Show this help.
   --version              Print version and build info, then exit.
 
+AGENT WORKFLOW
+  c --json --suggest -- <files>        # message only; nothing is committed
+  c --json -m "<message>" -- <files>   # commit; prints sha, branch, files
+  c --json --dry-run -- <files>        # preview diff + message, no commit
+  Prefer paths or --staged: the default stages ALL files, including untracked.
+  stdout carries data only; stderr carries errors and (TTY-only) progress.
+  Never pass --edit; it needs a terminal and fails without one.
+  Keep message files outside the repo so they are never staged.
+
 CONFIG
   Store openrouter.api_key and openrouter.model in the config file, or export
   OPENROUTER_API_KEY. openrouter.model is required unless --model is passed.

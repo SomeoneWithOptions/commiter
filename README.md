@@ -2,6 +2,25 @@
 
 A Go CLI tool that automates the git commit process. It stages all changes, generates a clean, plain-text commit message using the OpenRouter API, and commits the changes. Agents can also generate a suggestion, review or extend it, then commit the supplied message without opening an editor.
 
+## Agent quick reference
+
+```bash
+c --version                                  # confirm available options
+c --json --suggest -- src/main.go            # generate message; nothing committed
+c --json -m "fix(auth): refresh tokens" -- src/main.go   # commit selected files
+c --json --dry-run -- src/main.go            # preview diff + message, no commit
+c --json --staged -m "docs: update readme"   # commit what you staged with git add
+```
+
+Contract:
+
+- stdout carries data only (`--suggest` prints the message; `--json` prints one object). stderr carries errors and, only when attached to a terminal, progress.
+- Exit codes classify failures: `2` usage, `3` no changes, `4` config/key, `5` API, `6` git, `7` push failed after commit. See [Exit status and output](#exit-status-and-output).
+- Pass paths or `--staged`. Running bare `c` stages every change in the repository, including untracked files.
+- `--edit` requires a terminal and fails fast without one. Do not use it from an agent.
+- `--message`/`--message-file` need no API key. Keep message files outside the repository.
+- `c --help` contains the same guidance, so agents can discover it without this README.
+
 ## Quick Install
 
 ```bash
