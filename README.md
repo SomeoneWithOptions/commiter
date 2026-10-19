@@ -94,17 +94,24 @@ Run `c --help` or `c -h` for a brief description of every option. Help works out
 
 ### Default behavior
 
-`c` stages all changes throughout the repository, including untracked files, generates a Conventional Commits subject with OpenRouter, then commits. It does not push unless `--push` is supplied. If staging, generation, or committing fails, it attempts to restore the original staged changes.
+`c` stages all changes throughout the repository, including untracked files, generates a Conventional Commits subject with OpenRouter, then commits. Pass paths to limit staging to specific files. It does not push unless `--push` is supplied. If staging, generation, or committing fails, it attempts to restore the original staged changes.
 
 ### Agent workflow
 
-Stage the files you intend to commit, generate a suggestion, review or edit it, then commit it with `--message` (or `--message-file` for longer bodies):
+Pass the files you intend to commit as paths, generate a suggestion, review or edit it, then commit it with `--message` (or `--message-file` for longer bodies):
+
+```bash
+c --suggest -- src/main.go
+# fix(auth): refresh expired tokens before retrying
+
+c -m "fix(auth): refresh expired tokens before retrying" -- src/main.go
+```
+
+Or stage files yourself with `git add` and use `--staged`:
 
 ```bash
 git add src/main.go
 c --staged --suggest
-# fix(auth): refresh expired tokens before retrying
-
 c --staged -m "fix(auth): refresh expired tokens before retrying"
 ```
 
@@ -127,13 +134,27 @@ Verified with auth integration tests.
 
 Keep staged changes unchanged between generation and commit. If they change, review the diff and message again. Keep message files outside the repository so that staging all changes does not accidentally include them.
 
+### Paths
+
+Positional arguments are Git pathspecs. When given, only matching files are staged (additions, modifications, and deletions, via `git add --all -- <paths>`) and committed; everything else stays untouched. Put options before paths, and use `--` to separate them when a path could look like an option.
+
+Before staging, `c` verifies that the index holds no staged changes outside the given paths. If it does, the command fails with exit `6` and lists the offending files, so a path-limited commit never silently includes unrelated staged work. Commit or unstage those files first (`git restore --staged -- <file>`), or run without paths.
+
+Paths work with generation, `--suggest`, `--dry-run`, `--message`, `--message-file`, and `--push`. They cannot combine with `--staged`. If any step fails, the original staged state is restored.
+
+```bash
+c -- src/main.go src/auth/
+c --suggest -- src/main.go
+c -m "docs: update readme" README.md
+```
+
 ### Options and examples
 
 All boolean options default to `false`. Flags also accept `--name=value`.
 
 #### `--staged`
 
-Use only changes already staged with `git add`. Unstaged changes and untracked files are left alone. Works with generation, previews, supplied messages, editing, and pushing.
+Use only changes already staged with `git add`. Unstaged changes and untracked files are left alone. Works with generation, previews, supplied messages, editing, and pushing. Cannot combine with paths.
 
 ```bash
 git add src/main.go

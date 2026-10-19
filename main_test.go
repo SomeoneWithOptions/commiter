@@ -87,7 +87,7 @@ func TestHelpOutsideRepository(t *testing.T) {
 		if err := run([]string{arg}, strings.NewReader(""), &stdout, &stderr); err != nil {
 			t.Fatal(err)
 		}
-		for _, want := range []string{"--staged", "--suggest", "--message-file", "--dry-run", "--edit", "--push", "--model", "--config", "--help", "--version", "OpenRouter model", "openrouter.model", "--message-file cannot combine with each other or with --edit", "--message, -m", "EXIT CODES"} {
+		for _, want := range []string{"--staged", "--suggest", "--message-file", "--dry-run", "--edit", "--push", "--model", "--config", "--help", "--version", "OpenRouter model", "openrouter.model", "--message-file cannot combine with each other or with --edit", "--message, -m", "[path ...]", "EXIT CODES"} {
 			if !strings.Contains(stdout.String(), want) {
 				t.Errorf("help missing %q", want)
 			}
@@ -104,7 +104,7 @@ func TestInvalidOptionsBeforeGit(t *testing.T) {
 		{"--suggest", "--push"}, {"--suggest", "--edit"},
 		{"--suggest", "--dry-run"}, {"--suggest", "--message-file", "x"},
 		{"--message-file", "x", "--edit"}, {"--message-file="},
-		{"--message-file"}, {"--unknown"}, {"unexpected"},
+		{"--message-file"}, {"--unknown"}, {"--staged", "path.txt"}, {""},
 		{"--suggest", "-m", "x"}, {"-m", "x", "--edit"}, {"-m", "x", "--message-file", "y"},
 		{"--message", ""}, {"-m", " \n"}, {"-m", "bad\x00msg"},
 		{"--edit"},
@@ -456,5 +456,81 @@ func TestInlineMessageCommitsWithoutAPI(t *testing.T) {
 				t.Errorf("--staged committed untracked file: %q", files)
 			}
 		})
+	}
+}
+
+func TestPathsCommitOnlyGivenFiles(t *testing.T) {
+	for _, mode := range []string{"commit", "suggest"} {
+		t.Run(mode, func(t *testing.T) {
+			setupRepo(t)
+			writeInTest(t, "tracked.txt", "changed\n")
+			writeInTest(t, "wanted.txt", "wanted\n")
+			writeInTest(t, "other.txt", "other\n")
+			head := gitInTest(t, "rev-parse", "HEAD")
+			before := gitInTest(t, "status", "--porcelain")
+			var args []string
+			if mode == "suggest" {
+				mockGeneration(t, "wanted", false)
+				args = []string{"--suggest", "--config", generationConfig(t), "--", "wanted.txt", "tracked.txt"}
+			} else {
+				args = []string{"-m", "feat: add wanted", "--", "wanted.txt", "tracked.txt"}
+			}
+			var stdout, stderr bytes.Buffer
+			if err := run(args, strings.NewReader(""), &stdout, &stderr); err != nil {
+				t.Fatal(err)
+			}
+			if mode == "suggest" {
+				if gitInTest(t, "rev-parse", "HEAD") != head || gitInTest(t, "status", "--porcelain") != before {
+					t.Error("suggest with paths changed repo state")
+				}
+				return
+			}
+			files := gitInTest(t, "show", "--format=", "--name-only", "HEAD")
+			if !strings.Contains(files, "wanted.txt") || !strings.Contains(files, "tracked.txt") || strings.Contains(files, "other.txt") {
+				t.Errorf("wrong commit scope: %q", files)
+			}
+			if status := gitInTest(t, "status", "--porcelain"); status != "?? other.txt\n" {
+				t.Errorf("unexpected status after path commit: %q", status)
+			}
+		})
+	}
+}
+
+func TestPathsRejectStagedChangesOutsidePaths(t *testing.T) {
+	setupRepo(t)
+	writeInTest(t, "tracked.txt", "staged elsewhere\n")
+	gitInTest(t, "add", "tracked.txt")
+	writeInTest(t, "wanted.txt", "wanted\n")
+	before := gitInTest(t, "status", "--porcelain")
+	var stdout, stderr bytes.Buffer
+	err := run([]string{"-m", "feat: add wanted", "wanted.txt"}, strings.NewReader(""), &stdout, &stderr)
+	if err == nil || !strings.Contains(err.Error(), "tracked.txt") || exitCodeFor(err) != exitGit {
+		t.Fatalf("expected staged-outside-paths error, got %v", err)
+	}
+	if gitInTest(t, "status", "--porcelain") != before || stdout.Len() != 0 {
+		t.Error("rejected path commit changed state or wrote stdout")
+	}
+}
+
+func TestPathsStageDeletions(t *testing.T) {
+	setupRepo(t)
+	if err := os.Remove("tracked.txt"); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	if err := run([]string{"-m", "chore: remove tracked", "tracked.txt"}, strings.NewReader(""), &stdout, &stderr); err != nil {
+		t.Fatal(err)
+	}
+	if status := gitInTest(t, "status", "--porcelain"); status != "" {
+		t.Errorf("deletion not committed: %q", status)
+	}
+}
+
+func TestPathsUnknownPathFails(t *testing.T) {
+	setupRepo(t)
+	var stdout, stderr bytes.Buffer
+	err := run([]string{"-m", "x", "missing.txt"}, strings.NewReader(""), &stdout, &stderr)
+	if err == nil || exitCodeFor(err) != exitGit {
+		t.Fatalf("expected git error for unknown path, got %v", err)
 	}
 }

@@ -42,8 +42,11 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (runErr error
 	if help {
 		return printHelp(stdout)
 	}
-	if flags.NArg() != 0 {
-		return usageErrorf("unexpected argument %q; use --help for usage", flags.Arg(0))
+	paths := flags.Args()
+	for _, path := range paths {
+		if strings.TrimSpace(path) == "" {
+			return usageErrorf("empty path argument; use --help for usage")
+		}
 	}
 	messageFileSet, inlineMessageSet := false, false
 	flags.Visit(func(f *flag.Flag) {
@@ -59,6 +62,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (runErr error
 	}
 	if messageFileSet && inlineMessageSet {
 		return usageErrorf("--message cannot be combined with --message-file")
+	}
+	if *staged && len(paths) > 0 {
+		return usageErrorf("--staged cannot be combined with paths; either stage files yourself and pass --staged, or pass paths and let commiter stage them")
 	}
 	// messageSupplied means the caller provided the message, so AI generation and config are skipped.
 	messageSupplied := messageFileSet || inlineMessageSet
@@ -129,14 +135,25 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (runErr error
 		}
 	}()
 	if !*staged {
+		if len(paths) > 0 {
+			if err := ensureIndexWithinPaths(paths); err != nil {
+				return err
+			}
+		}
 		var err error
 		indexSnapshot, err = snapshotIndex()
 		if err != nil {
 			return err
 		}
 		restoreNeeded = true
-		progress("Staging all changes...")
-		if err := stageAll(); err != nil {
+		if len(paths) > 0 {
+			progress("Staging selected paths...")
+			err = stagePaths(paths)
+		} else {
+			progress("Staging all changes...")
+			err = stageAll()
+		}
+		if err != nil {
 			return err
 		}
 	} else {

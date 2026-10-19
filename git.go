@@ -28,6 +28,68 @@ func stageAll() error {
 	return nil
 }
 
+// stagePaths stages additions, modifications, and deletions limited to the
+// given pathspecs.
+func stagePaths(paths []string) error {
+	args := append([]string{"add", "--all", "--"}, paths...)
+	cmd := execCommand("git", args...)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		return errorf("failed to stage %s: %s", strings.Join(paths, " "), strings.TrimSpace(string(output)))
+	}
+	return nil
+}
+
+// stagedFiles lists files with staged changes, optionally limited to pathspecs.
+func stagedFiles(paths []string) ([]string, error) {
+	args := []string{"diff", "--cached", "--name-only"}
+	if len(paths) > 0 {
+		args = append(append(args, "--"), paths...)
+	}
+	cmd := execCommand("git", args...)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		return nil, errorf("failed to list staged files: %s", strings.TrimSpace(string(output)))
+	}
+	var files []string
+	for _, line := range strings.Split(string(output), "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			files = append(files, line)
+		}
+	}
+	return files, nil
+}
+
+// ensureIndexWithinPaths fails when the index holds staged changes outside the
+// given pathspecs, so a path-limited commit never silently includes them.
+func ensureIndexWithinPaths(paths []string) error {
+	all, err := stagedFiles(nil)
+	if err != nil {
+		return err
+	}
+	if len(all) == 0 {
+		return nil
+	}
+	within, err := stagedFiles(paths)
+	if err != nil {
+		return err
+	}
+	inside := make(map[string]bool, len(within))
+	for _, file := range within {
+		inside[file] = true
+	}
+	var outside []string
+	for _, file := range all {
+		if !inside[file] {
+			outside = append(outside, file)
+		}
+	}
+	if len(outside) > 0 {
+		return errorf("index has staged changes outside the given paths: %s; commit or unstage them first (git restore --staged -- <file>), or run without paths", strings.Join(outside, ", "))
+	}
+	return nil
+}
+
 func snapshotIndex() (string, error) {
 	cmd := execCommand("git", "diff", "--cached", "--binary")
 	output, err := cmd.CombinedOutput()

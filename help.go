@@ -9,7 +9,11 @@ func printHelp(w io.Writer) error {
 	_, err := fmt.Fprint(w, `commiter — AI commit messages
 
 USAGE
-  c [options]
+  c [options] [--] [path ...]
+
+  With paths, only those files (and deletions under them) are staged and
+  committed. Fails if the index already has staged changes outside the paths.
+  Put options before paths.
 
 OPTIONS
   --staged               Commit only changes already staged with git add.
@@ -30,6 +34,7 @@ CONFIG
 
 NOTES
   Default: stage all changes, generate a message, and commit. No push.
+  --staged cannot combine with paths.
   Progress spinner appears only when stderr is a terminal.
   --suggest cannot combine with --dry-run, --edit, --push, --message, or --message-file.
   --message and --message-file cannot combine with each other or with --edit.
