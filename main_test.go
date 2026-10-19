@@ -87,7 +87,7 @@ func TestHelpOutsideRepository(t *testing.T) {
 		if err := run([]string{arg}, strings.NewReader(""), &stdout, &stderr); err != nil {
 			t.Fatal(err)
 		}
-		for _, want := range []string{"--staged", "--suggest", "--message-file", "--dry-run", "--edit", "--push", "--model", "--config", "--help", "OpenRouter model", "openrouter.model", "--message-file cannot combine with --edit"} {
+		for _, want := range []string{"--staged", "--suggest", "--message-file", "--dry-run", "--edit", "--push", "--model", "--config", "--help", "--version", "OpenRouter model", "openrouter.model", "--message-file cannot combine with --edit"} {
 			if !strings.Contains(stdout.String(), want) {
 				t.Errorf("help missing %q", want)
 			}
@@ -354,5 +354,19 @@ func TestSuggestBeforeFirstCommit(t *testing.T) {
 	}
 	if gitInTest(t, "status", "--porcelain") != before {
 		t.Error("suggest changed staging before first commit")
+	}
+}
+
+func TestVersionOutsideRepository(t *testing.T) {
+	t.Chdir(t.TempDir())
+	var stdout, stderr bytes.Buffer
+	if err := run([]string{"--version"}, strings.NewReader(""), &stdout, &stderr); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(stdout.String(), "commiter "+version+" (") || !strings.HasSuffix(stdout.String(), "\n") {
+		t.Errorf("unexpected version output: %q", stdout.String())
+	}
+	if stderr.Len() != 0 {
+		t.Errorf("version wrote stderr: %q", stderr.String())
 	}
 }

@@ -21,6 +21,7 @@ OPTIONS
   --model <id>           OpenRouter model to use; overrides openrouter.model.
   --config <path>        Config file to use instead of the default.
   --help, -h             Show this help.
+  --version              Print version and build info, then exit.
 
 CONFIG
   Store openrouter.api_key and openrouter.model in the config file, or export

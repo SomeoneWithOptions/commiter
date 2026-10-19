@@ -213,6 +213,15 @@ c --help
 c -h
 ```
 
+#### `--version`
+
+Print the version, build revision, platform, and Go version, then exit. Release binaries report their tag; source builds report `dev` plus the VCS revision. Works outside a Git repository and needs no API key. Agents can use it to confirm which options are available.
+
+```bash
+c --version
+# commiter v1.4.0 (3f2a9c1b8d4e) linux/amd64 go1.25.5
+```
+
 ### Exit status and output
 
 Exit `0` means success or help; exit `1` means invalid options, no changes to commit, or an operation failed. Errors and progress go to stderr. `--suggest` writes only its message to stdout; regular commits print the message and a success notice.

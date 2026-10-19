@@ -29,8 +29,12 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (runErr error
 	var help bool
 	flags.BoolVar(&help, "help", false, "Show detailed help and examples")
 	flags.BoolVar(&help, "h", false, "Show detailed help and examples")
+	showVersion := flags.Bool("version", false, "Print version and exit")
 	if err := flags.Parse(args); err != nil {
 		return err
+	}
+	if *showVersion {
+		return printVersion(stdout)
 	}
 	if help {
 		return printHelp(stdout)
