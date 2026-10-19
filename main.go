@@ -9,8 +9,13 @@ import (
 )
 
 func main() {
-	if err := run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr); err != nil {
-		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+	args := os.Args[1:]
+	if err := run(args, os.Stdin, os.Stdout, os.Stderr); err != nil {
+		if wantsJSON(args) {
+			_ = writeJSONError(os.Stderr, err)
+		} else {
+			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		}
 		os.Exit(exitCodeFor(err))
 	}
 }
@@ -33,11 +38,12 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (runErr error
 	flags.BoolVar(&help, "help", false, "Show detailed help and examples")
 	flags.BoolVar(&help, "h", false, "Show detailed help and examples")
 	showVersion := flags.Bool("version", false, "Print version and exit")
+	asJSON := flags.Bool("json", false, "Print results as a single JSON object on stdout")
 	if err := flags.Parse(args); err != nil {
 		return withExit(exitUsage, err)
 	}
 	if *showVersion {
-		return printVersion(stdout)
+		return printVersion(stdout, *asJSON)
 	}
 	if help {
 		return printHelp(stdout)
@@ -160,6 +166,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (runErr error
 		progress("Checking staged changes...")
 	}
 	diff, err := getStagedDiff()
+	var files []string
+	if err == nil {
+		files, err = stagedFiles(nil)
+	}
 	// Restore preview staging before generation, including when reading the diff fails.
 	if restoreNeeded && (*dryRun || *suggest) {
 		if restoreErr := restoreIndex(indexSnapshot); restoreErr != nil {
@@ -171,24 +181,38 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (runErr error
 	if err != nil {
 		return err
 	}
+	out := result{Files: files}
 	if !messageSupplied {
 		progress("Generating commit message...")
-		message, err = generateCommitMessageWithConfig(diff, *model, *configPath)
+		gen, err := generateCommitMessageWithConfig(diff, *model, *configPath)
 		if err != nil {
 			return err
 		}
+		message, out.Model, out.DiffTruncated = gen.Message, gen.Model, gen.Truncated
 	}
+	out.Message = message
 	stopProgress()
 	if *suggest {
+		out.Mode = "suggest"
+		if *asJSON {
+			return writeJSON(stdout, out)
+		}
 		_, err := fmt.Fprintln(stdout, message)
 		return err
 	}
 	if *dryRun {
+		out.Mode, out.Diff = "dry-run", diff
+		if *asJSON {
+			return writeJSON(stdout, out)
+		}
 		_, err := fmt.Fprintf(stdout, "--- Diff ---\n%s\n\n--- Commit Message ---\n%s\n", diff, message)
 		return err
 	}
-	if _, err := fmt.Fprintln(stdout, message); err != nil {
-		return err
+	out.Mode = "commit"
+	if !*asJSON {
+		if _, err := fmt.Fprintln(stdout, message); err != nil {
+			return err
+		}
 	}
 	if *edit {
 		fmt.Fprintln(stderr, "Opening editor to confirm/edit commit message...")
@@ -205,15 +229,21 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (runErr error
 	if err != nil {
 		return err
 	}
+	out.Commit, out.ShortCommit, out.Branch = info.SHA, info.Short, info.Branch
 	if *pushChanges {
 		progress("Pushing to remote...")
 		if err := push(); err != nil {
 			return err
 		}
-		stopProgress()
+		out.Pushed = true
+	}
+	stopProgress()
+	if *asJSON {
+		return writeJSON(stdout, out)
+	}
+	if out.Pushed {
 		_, err = fmt.Fprintf(stdout, "Committed %s on %s and pushed.\n", info.Short, info.Branch)
 	} else {
-		stopProgress()
 		_, err = fmt.Fprintf(stdout, "Committed %s on %s.\n", info.Short, info.Branch)
 	}
 	return err

@@ -246,6 +246,36 @@ Config credentials take precedence over `OPENROUTER_API_KEY`; empty or placehold
 c --config ~/.config/commiter/work.json --staged --suggest
 ```
 
+#### `--json`
+
+Print the outcome as a single JSON object on stdout instead of text. Works with every mode, including `--version`. When the command fails, the error is printed as JSON on stderr and the exit code is unchanged.
+
+```bash
+c --json --suggest -- src/main.go
+# {"mode":"suggest","message":"fix(auth): refresh expired tokens","files":["src/main.go"],"model":"openrouter/free","diff_truncated":false,"pushed":false}
+
+c --json -m "fix(auth): refresh expired tokens" -- src/main.go
+# {"mode":"commit","message":"fix(auth): refresh expired tokens","files":["src/main.go"],"diff_truncated":false,"commit":"3f2a9c1b...","short_commit":"3f2a9c1","branch":"main","pushed":false}
+
+c --json --dry-run        # adds "diff":"..."
+c --json --version        # {"version":"v1.4.0","revision":"...","os":"linux","arch":"amd64","go":"go1.25.5"}
+```
+
+Fields:
+
+| Field | Meaning |
+| ----- | ------- |
+| `mode` | `suggest`, `dry-run`, or `commit` |
+| `message` | Generated or supplied commit message |
+| `files` | Files that were (or would be) committed |
+| `diff` | Staged diff; `dry-run` only |
+| `model` | OpenRouter model used; omitted for supplied messages |
+| `diff_truncated` | `true` when the diff was cut to fit the model prompt |
+| `commit`, `short_commit`, `branch` | Set after a successful commit |
+| `pushed` | `true` when `--push` succeeded |
+
+Error shape: `{"error":"<message>","code":"usage|no_changes|config|api|git|push|failure","exit_code":<n>}`.
+
 #### `--help`, `-h`
 
 Print the full help page with examples and exit without accessing Git or OpenRouter.

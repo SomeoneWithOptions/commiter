@@ -25,6 +25,7 @@ OPTIONS
   --push                 Push after a successful commit.
   --model <id>           OpenRouter model to use; overrides openrouter.model.
   --config <path>        Config file to use instead of the default.
+  --json                 Print one JSON object on stdout (and JSON errors on stderr).
   --help, -h             Show this help.
   --version              Print version and build info, then exit.
 
@@ -38,6 +39,12 @@ NOTES
   Progress spinner appears only when stderr is a terminal.
   --suggest cannot combine with --dry-run, --edit, --push, --message, or --message-file.
   --message and --message-file cannot combine with each other or with --edit.
+
+JSON OUTPUT (--json)
+  {"mode":"commit|suggest|dry-run","message":"...","files":["a.go"],
+   "model":"...","diff_truncated":false,"commit":"<sha>","short_commit":"<sha>",
+   "branch":"main","pushed":false}            diff included for dry-run only
+  Errors: {"error":"...","code":"usage|no_changes|config|api|git|push|failure","exit_code":N}
 
 EXIT CODES
   0  success           4  config, API key, or model missing

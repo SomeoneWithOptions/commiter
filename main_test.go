@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -87,7 +88,7 @@ func TestHelpOutsideRepository(t *testing.T) {
 		if err := run([]string{arg}, strings.NewReader(""), &stdout, &stderr); err != nil {
 			t.Fatal(err)
 		}
-		for _, want := range []string{"--staged", "--suggest", "--message-file", "--dry-run", "--edit", "--push", "--model", "--config", "--help", "--version", "OpenRouter model", "openrouter.model", "--message-file cannot combine with each other or with --edit", "--message, -m", "[path ...]", "EXIT CODES"} {
+		for _, want := range []string{"--staged", "--suggest", "--message-file", "--dry-run", "--edit", "--push", "--model", "--config", "--help", "--version", "OpenRouter model", "openrouter.model", "--message-file cannot combine with each other or with --edit", "--message, -m", "[path ...]", "--json", "JSON OUTPUT", "EXIT CODES"} {
 			if !strings.Contains(stdout.String(), want) {
 				t.Errorf("help missing %q", want)
 			}
@@ -532,5 +533,101 @@ func TestPathsUnknownPathFails(t *testing.T) {
 	err := run([]string{"-m", "x", "missing.txt"}, strings.NewReader(""), &stdout, &stderr)
 	if err == nil || exitCodeFor(err) != exitGit {
 		t.Fatalf("expected git error for unknown path, got %v", err)
+	}
+}
+
+func decodeResult(t *testing.T, stdout string) result {
+	t.Helper()
+	var out result
+	if err := json.Unmarshal([]byte(stdout), &out); err != nil {
+		t.Fatalf("invalid JSON %q: %v", stdout, err)
+	}
+	if strings.Count(stdout, "\n") != 1 || !strings.HasSuffix(stdout, "\n") {
+		t.Errorf("JSON output must be a single line: %q", stdout)
+	}
+	return out
+}
+
+func TestJSONOutput(t *testing.T) {
+	t.Run("suggest", func(t *testing.T) {
+		setupRepo(t)
+		writeInTest(t, "tracked.txt", "changed\n")
+		mockGeneration(t, "changed", false)
+		var stdout, stderr bytes.Buffer
+		if err := run([]string{"--json", "--suggest", "--config", generationConfig(t)}, strings.NewReader(""), &stdout, &stderr); err != nil {
+			t.Fatal(err)
+		}
+		out := decodeResult(t, stdout.String())
+		if out.Mode != "suggest" || out.Message != "fix: update tracked file" || out.Model != "test/model" || out.Commit != "" || out.Diff != "" {
+			t.Errorf("unexpected suggest result: %+v", out)
+		}
+		if len(out.Files) != 1 || out.Files[0] != "tracked.txt" {
+			t.Errorf("files = %v", out.Files)
+		}
+	})
+	t.Run("dry-run", func(t *testing.T) {
+		setupRepo(t)
+		writeInTest(t, "tracked.txt", "changed\n")
+		var stdout, stderr bytes.Buffer
+		if err := run([]string{"--json", "--dry-run", "-m", "fix: preview"}, strings.NewReader(""), &stdout, &stderr); err != nil {
+			t.Fatal(err)
+		}
+		out := decodeResult(t, stdout.String())
+		if out.Mode != "dry-run" || !strings.Contains(out.Diff, "+changed") || out.Commit != "" {
+			t.Errorf("unexpected dry-run result: %+v", out)
+		}
+	})
+	t.Run("commit", func(t *testing.T) {
+		setupRepo(t)
+		writeInTest(t, "tracked.txt", "changed\n")
+		var stdout, stderr bytes.Buffer
+		if err := run([]string{"--json", "-m", "fix: update"}, strings.NewReader(""), &stdout, &stderr); err != nil {
+			t.Fatal(err)
+		}
+		out := decodeResult(t, stdout.String())
+		sha := strings.TrimSpace(gitInTest(t, "rev-parse", "HEAD"))
+		branch := strings.TrimSpace(gitInTest(t, "rev-parse", "--abbrev-ref", "HEAD"))
+		if out.Mode != "commit" || out.Commit != sha || !strings.HasPrefix(sha, out.ShortCommit) || out.Branch != branch || out.Pushed || out.Message != "fix: update" {
+			t.Errorf("unexpected commit result: %+v", out)
+		}
+		if stderr.Len() != 0 {
+			t.Errorf("json commit wrote stderr: %q", stderr.String())
+		}
+	})
+	t.Run("version", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+		var stdout, stderr bytes.Buffer
+		if err := run([]string{"--json", "--version"}, strings.NewReader(""), &stdout, &stderr); err != nil {
+			t.Fatal(err)
+		}
+		var info versionInfo
+		if err := json.Unmarshal(stdout.Bytes(), &info); err != nil || info.Version != version || info.OS == "" {
+			t.Errorf("unexpected version JSON %q: %v", stdout.String(), err)
+		}
+	})
+}
+
+func TestJSONError(t *testing.T) {
+	var buf bytes.Buffer
+	if err := writeJSONError(&buf, usageErrorf("bad flag")); err != nil {
+		t.Fatal(err)
+	}
+	var out jsonError
+	if err := json.Unmarshal(buf.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	if out.Error != "bad flag" || out.Code != "usage" || out.ExitCode != exitUsage {
+		t.Errorf("unexpected JSON error: %+v", out)
+	}
+	for _, tc := range []struct {
+		args []string
+		want bool
+	}{
+		{[]string{"--json", "-m", "x"}, true}, {[]string{"-json"}, true}, {[]string{"--json=true"}, true},
+		{[]string{"-m", "x"}, false}, {[]string{"--", "--json"}, false}, {nil, false},
+	} {
+		if got := wantsJSON(tc.args); got != tc.want {
+			t.Errorf("wantsJSON(%v) = %v", tc.args, got)
+		}
 	}
 }

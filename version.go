@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"io"
-	"runtime"
 	"runtime/debug"
 )
 
@@ -11,8 +10,12 @@ import (
 // Source builds without ldflags report "dev" plus the VCS revision when known.
 var version = "dev"
 
-func printVersion(w io.Writer) error {
-	_, err := fmt.Fprintf(w, "commiter %s (%s) %s/%s %s\n", version, buildRevision(), runtime.GOOS, runtime.GOARCH, runtime.Version())
+func printVersion(w io.Writer, asJSON bool) error {
+	info := currentVersionInfo()
+	if asJSON {
+		return writeJSON(w, info)
+	}
+	_, err := fmt.Fprintf(w, "commiter %s (%s) %s/%s %s\n", info.Version, info.Revision, info.OS, info.Arch, info.Go)
 	return err
 }
 
