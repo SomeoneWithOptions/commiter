@@ -237,4 +237,4 @@ Exit codes identify the failure class so scripts and agents can branch without p
 | `6`  | Git operation failed (not a repository, staging, diff, commit, restore) |
 | `7`  | Commit succeeded but `git push` failed; the local commit remains |
 
-Errors and progress go to stderr. `--suggest` writes only its message to stdout; regular commits print the message and a success notice.
+Errors and progress go to stderr. `--suggest` writes only its message to stdout; regular commits print the message followed by `Committed <short-sha> on <branch>.` (or `... and pushed.`), so callers can verify the result with `git show <sha>`.

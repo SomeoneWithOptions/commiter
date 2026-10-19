@@ -91,6 +91,33 @@ func commitWithEditor(message string) error {
 	return nil
 }
 
+// commitInfo describes the commit at HEAD after a successful commit.
+type commitInfo struct {
+	SHA    string
+	Short  string
+	Branch string
+}
+
+func headCommitInfo() (commitInfo, error) {
+	cmd := execCommand("git", "log", "-1", "--format=%H%n%h")
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		return commitInfo{}, errorf("failed to read HEAD after commit: %s", strings.TrimSpace(string(output)))
+	}
+	lines := strings.Split(strings.TrimSpace(string(output)), "\n")
+	if len(lines) != 2 || lines[0] == "" {
+		return commitInfo{}, errorf("failed to read HEAD after commit: unexpected output %q", string(output))
+	}
+	info := commitInfo{SHA: lines[0], Short: lines[1]}
+	branchCmd := execCommand("git", "rev-parse", "--abbrev-ref", "HEAD")
+	branchOutput, err := branchCmd.CombinedOutput()
+	if err != nil {
+		return commitInfo{}, errorf("failed to read current branch: %s", strings.TrimSpace(string(branchOutput)))
+	}
+	info.Branch = strings.TrimSpace(string(branchOutput))
+	return info, nil
+}
+
 func push() error {
 	cmd := execCommand("git", "push")
 	output, err := cmd.CombinedOutput()

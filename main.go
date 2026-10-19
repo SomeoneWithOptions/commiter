@@ -163,16 +163,20 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (runErr error
 		return err
 	}
 	restoreNeeded = false // A push failure must not restore a pre-commit index.
+	info, err := headCommitInfo()
+	if err != nil {
+		return err
+	}
 	if *pushChanges {
 		progress("Pushing to remote...")
 		if err := push(); err != nil {
 			return err
 		}
 		stopProgress()
-		_, err = fmt.Fprintln(stdout, "Committed and pushed successfully.")
+		_, err = fmt.Fprintf(stdout, "Committed %s on %s and pushed.\n", info.Short, info.Branch)
 	} else {
 		stopProgress()
-		_, err = fmt.Fprintln(stdout, "Committed successfully.")
+		_, err = fmt.Fprintf(stdout, "Committed %s on %s.\n", info.Short, info.Branch)
 	}
 	return err
 }

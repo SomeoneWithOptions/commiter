@@ -411,3 +411,18 @@ func TestExitCodes(t *testing.T) {
 		t.Error("nil error must exit 0")
 	}
 }
+
+func TestCommitPrintsShaAndBranch(t *testing.T) {
+	setupRepo(t)
+	writeInTest(t, "tracked.txt", "changed\n")
+	var stdout, stderr bytes.Buffer
+	if err := run([]string{"--message-file", "-"}, strings.NewReader("fix: update\n"), &stdout, &stderr); err != nil {
+		t.Fatal(err)
+	}
+	short := strings.TrimSpace(gitInTest(t, "rev-parse", "--short", "HEAD"))
+	branch := strings.TrimSpace(gitInTest(t, "rev-parse", "--abbrev-ref", "HEAD"))
+	want := "fix: update\n\nCommitted " + short + " on " + branch + ".\n"
+	if stdout.String() != want {
+		t.Errorf("stdout = %q, want %q", stdout.String(), want)
+	}
+}
