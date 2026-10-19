@@ -88,7 +88,7 @@ go build -o commiter .
 
 ### Help
 
-Run `c --help` or `c -h` for detailed descriptions and examples for every option, including configuration and the agent workflow. Help works outside a Git repository and does not require an API key. The examples below use the installed `c` command; replace it with `./commiter` for a source build.
+Run `c --help` or `c -h` for a brief description of every option. Help works outside a Git repository and does not require an API key. The examples below use the installed `c` command; replace it with `./commiter` for a source build.
 
 ### Default behavior
 

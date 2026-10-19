@@ -87,7 +87,7 @@ func TestHelpOutsideRepository(t *testing.T) {
 		if err := run([]string{arg}, strings.NewReader(""), &stdout, &stderr); err != nil {
 			t.Fatal(err)
 		}
-		for _, want := range []string{"--staged", "--suggest", "--message-file", "--dry-run", "--edit", "--push", "--model", "--config", "--help", "AGENT WORKFLOW", "Example:", "openrouter.model"} {
+		for _, want := range []string{"--staged", "--suggest", "--message-file", "--dry-run", "--edit", "--push", "--model", "--config", "--help", "OpenRouter model", "openrouter.model", "--message-file cannot combine with --edit"} {
 			if !strings.Contains(stdout.String(), want) {
 				t.Errorf("help missing %q", want)
 			}
