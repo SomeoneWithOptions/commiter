@@ -45,7 +45,9 @@ go build -o commiter .
 
    `commiter` invokes `op read` directly without a shell, so shell commands and
    substitutions in the config are never executed. The referenced field must
-   contain only the OpenRouter API key.
+   contain only the OpenRouter API key. When stdin is not a terminal, `op` is run
+   without one so it cannot block on a sign-in prompt; sign in beforehand or set
+   `OP_SERVICE_ACCOUNT_TOKEN`.
 
    A literal API key is also supported:
 
@@ -189,7 +191,7 @@ c --staged --dry-run --message-file /tmp/commit-message.txt
 
 #### `--edit`
 
-Open Git's configured editor to review or change the generated message before committing. Git selects the editor using `GIT_EDITOR`, `core.editor`, `VISUAL`, or `EDITOR`. If editing or committing fails, the tool attempts to restore original staging when it staged changes itself. Agents should use `--suggest` followed by `--message-file`.
+Open Git's configured editor to review or change the generated message before committing. Git selects the editor using `GIT_EDITOR`, `core.editor`, `VISUAL`, or `EDITOR`. Requires an interactive terminal on stdin; when stdin is a pipe or file (agents, CI), the command fails with exit `2` before touching Git instead of hanging in an editor. If editing or committing fails, the tool attempts to restore original staging when it staged changes itself. Agents should use `--suggest` followed by `--message-file`.
 
 ```bash
 c --edit
@@ -256,4 +258,4 @@ Exit codes identify the failure class so scripts and agents can branch without p
 | `6`  | Git operation failed (not a repository, staging, diff, commit, restore) |
 | `7`  | Commit succeeded but `git push` failed; the local commit remains |
 
-Errors and progress go to stderr. `--suggest` writes only its message to stdout; regular commits print the message followed by `Committed <short-sha> on <branch>.` (or `... and pushed.`), so callers can verify the result with `git show <sha>`.
+Errors and progress go to stderr. The progress spinner is shown only when stderr is a terminal; when stderr is a pipe or file, no progress or control characters are written. `--suggest` writes only its message to stdout; regular commits print the message followed by `Committed <short-sha> on <branch>.` (or `... and pushed.`), so callers can verify the result with `git show <sha>`.

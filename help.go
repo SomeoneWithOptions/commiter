@@ -17,7 +17,7 @@ OPTIONS
   --message, -m <text>   Commit this message. Skips AI; no API key needed.
   --message-file <path>  Commit a message from a file; - reads stdin. Skips AI.
   --dry-run              Show the diff and message without committing or pushing.
-  --edit                 Review or edit the message in Git's editor before committing.
+  --edit                 Review or edit the message in Git's editor. Needs a TTY.
   --push                 Push after a successful commit.
   --model <id>           OpenRouter model to use; overrides openrouter.model.
   --config <path>        Config file to use instead of the default.
@@ -30,6 +30,7 @@ CONFIG
 
 NOTES
   Default: stage all changes, generate a message, and commit. No push.
+  Progress spinner appears only when stderr is a terminal.
   --suggest cannot combine with --dry-run, --edit, --push, --message, or --message-file.
   --message and --message-file cannot combine with each other or with --edit.
 

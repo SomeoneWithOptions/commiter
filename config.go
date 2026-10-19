@@ -116,17 +116,26 @@ func readOnePasswordSecret(reference string) (string, error) {
 	// Pass the reference as one argument without a shell. Config contents can
 	// therefore never be interpreted as shell syntax.
 	cmd := exec.Command(opPath, "read", "--no-newline", reference)
-	cmd.Stdin = os.Stdin
+	// Only hand op a terminal when there is one; otherwise an interactive
+	// sign-in prompt would block forever under an agent or in CI.
+	interactive := isTerminal(os.Stdin)
+	if interactive {
+		cmd.Stdin = os.Stdin
+	}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 
 	output, err := cmd.Output()
 	if err != nil {
+		hint := ""
+		if !interactive {
+			hint = " (no terminal available for 1Password prompts; run `op signin` in an interactive shell first, set OP_SERVICE_ACCOUNT_TOKEN, or use OPENROUTER_API_KEY)"
+		}
 		detail := strings.TrimSpace(stderr.String())
 		if detail != "" {
-			return "", fmt.Errorf("failed to read OpenRouter API key from 1Password: %s", detail)
+			return "", fmt.Errorf("failed to read OpenRouter API key from 1Password: %s%s", detail, hint)
 		}
-		return "", fmt.Errorf("failed to read OpenRouter API key from 1Password: %w", err)
+		return "", fmt.Errorf("failed to read OpenRouter API key from 1Password: %w%s", err, hint)
 	}
 
 	secret := strings.TrimSpace(string(output))

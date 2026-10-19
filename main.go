@@ -68,6 +68,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (runErr error
 	if messageSupplied && *edit {
 		return usageErrorf("--message and --message-file cannot be combined with --edit; edit the message before committing")
 	}
+	if *edit && !isTerminal(stdin) {
+		return usageErrorf("--edit requires an interactive terminal on stdin; use --suggest and then --message or --message-file instead")
+	}
 
 	// Validate supplied messages before touching the index or calling Git.
 	var message string
@@ -88,9 +91,11 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (runErr error
 	}
 
 	var spinner *Spinner
-	// Agent-oriented modes never emit a spinner. Other progress goes to stderr.
+	// Agent-oriented modes never emit a spinner, and neither does a stderr
+	// that is not a terminal (pipes, log files, agent harnesses).
+	showProgress := !*suggest && !messageSupplied && isTerminal(stderr)
 	progress := func(text string) {
-		if *suggest || messageSupplied {
+		if !showProgress {
 			return
 		}
 		if spinner == nil {

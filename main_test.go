@@ -107,6 +107,7 @@ func TestInvalidOptionsBeforeGit(t *testing.T) {
 		{"--message-file"}, {"--unknown"}, {"unexpected"},
 		{"--suggest", "-m", "x"}, {"-m", "x", "--edit"}, {"-m", "x", "--message-file", "y"},
 		{"--message", ""}, {"-m", " \n"}, {"-m", "bad\x00msg"},
+		{"--edit"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
@@ -315,6 +316,9 @@ func TestGeneratedCommitAndDryRun(t *testing.T) {
 			}
 			if strings.ContainsAny(stdout.String(), "\r\x1b") {
 				t.Errorf("spinner leaked to stdout: %q", stdout.String())
+			}
+			if stderr.Len() != 0 {
+				t.Errorf("non-terminal stderr received progress output: %q", stderr.String())
 			}
 			if dryRun {
 				if gitInTest(t, "rev-parse", "HEAD") != head || gitInTest(t, "status", "--porcelain") != before {
