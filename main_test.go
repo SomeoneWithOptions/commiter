@@ -87,7 +87,7 @@ func TestHelpOutsideRepository(t *testing.T) {
 		if err := run([]string{arg}, strings.NewReader(""), &stdout, &stderr); err != nil {
 			t.Fatal(err)
 		}
-		for _, want := range []string{"--staged", "--suggest", "--message-file", "--dry-run", "--edit", "--push", "--model", "--config", "--help", "--version", "OpenRouter model", "openrouter.model", "--message-file cannot combine with --edit"} {
+		for _, want := range []string{"--staged", "--suggest", "--message-file", "--dry-run", "--edit", "--push", "--model", "--config", "--help", "--version", "OpenRouter model", "openrouter.model", "--message-file cannot combine with --edit", "EXIT CODES"} {
 			if !strings.Contains(stdout.String(), want) {
 				t.Errorf("help missing %q", want)
 			}
@@ -368,5 +368,46 @@ func TestVersionOutsideRepository(t *testing.T) {
 	}
 	if stderr.Len() != 0 {
 		t.Errorf("version wrote stderr: %q", stderr.String())
+	}
+}
+
+func TestExitCodes(t *testing.T) {
+	setupRepo(t)
+	cases := []struct {
+		name string
+		args []string
+		in   string
+		prep func()
+		want int
+	}{
+		{"usage", []string{"--suggest", "--push"}, "", nil, exitUsage},
+		{"empty message", []string{"--message-file", "-"}, "", nil, exitUsage},
+		{"no changes", []string{"--message-file", "-"}, "fix: x\n", nil, exitNoChanges},
+		{"config", []string{"--suggest", "--config", "missing.json"}, "", func() { writeInTest(t, "tracked.txt", "changed\n") }, exitConfig},
+		{"api", []string{"--suggest", "--config", generationConfig(t)}, "", func() { mockGeneration(t, "", true) }, exitAPI},
+		{"push", []string{"--message-file", "-", "--push"}, "fix: x\n", nil, exitPush},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.prep != nil {
+				tc.prep()
+			}
+			var stdout, stderr bytes.Buffer
+			err := run(tc.args, strings.NewReader(tc.in), &stdout, &stderr)
+			if got := exitCodeFor(err); got != tc.want {
+				t.Fatalf("exit code = %d, want %d (err=%v)", got, tc.want, err)
+			}
+		})
+	}
+	t.Run("git", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+		var stdout, stderr bytes.Buffer
+		err := run([]string{"--message-file", "-"}, strings.NewReader("fix: x\n"), &stdout, &stderr)
+		if got := exitCodeFor(err); got != exitGit {
+			t.Fatalf("exit code = %d, want %d (err=%v)", got, exitGit, err)
+		}
+	})
+	if exitCodeFor(nil) != exitOK {
+		t.Error("nil error must exit 0")
 	}
 }

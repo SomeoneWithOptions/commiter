@@ -50,7 +50,7 @@ func generateCommitMessageWithConfig(diff string, model string, configPath strin
 
 	jsonBody, err := json.Marshal(requestBody)
 	if err != nil {
-		return "", fmt.Errorf("failed to marshal request: %w", err)
+		return "", withExit(exitAPI, fmt.Errorf("failed to marshal request: %w", err))
 	}
 
 	client := &http.Client{
@@ -59,7 +59,7 @@ func generateCommitMessageWithConfig(diff string, model string, configPath strin
 
 	req, err := http.NewRequest("POST", openRouterEndpoint, bytes.NewBuffer(jsonBody))
 	if err != nil {
-		return "", fmt.Errorf("failed to create request: %w", err)
+		return "", withExit(exitAPI, fmt.Errorf("failed to create request: %w", err))
 	}
 
 	req.Header.Set("Content-Type", "application/json")
@@ -67,14 +67,14 @@ func generateCommitMessageWithConfig(diff string, model string, configPath strin
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("API request failed: %w", err)
+		return "", withExit(exitAPI, fmt.Errorf("API request failed: %w", err))
 	}
 	defer resp.Body.Close()
 
 	bodyBytes, _ := io.ReadAll(resp.Body)
 
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("API returned %d: %s", resp.StatusCode, string(bodyBytes))
+		return "", withExit(exitAPI, fmt.Errorf("API returned %d: %s", resp.StatusCode, string(bodyBytes)))
 	}
 
 	var response struct {
@@ -88,16 +88,16 @@ func generateCommitMessageWithConfig(diff string, model string, configPath strin
 	}
 
 	if err := json.Unmarshal(bodyBytes, &response); err != nil {
-		return "", fmt.Errorf("failed to parse response: %w (body: %s)", err, string(bodyBytes))
+		return "", withExit(exitAPI, fmt.Errorf("failed to parse response: %w (body: %s)", err, string(bodyBytes)))
 	}
 
 	if len(response.Choices) == 0 {
-		return "", fmt.Errorf("API returned empty choices")
+		return "", withExit(exitAPI, fmt.Errorf("API returned empty choices"))
 	}
 
 	content, err := extractMessageContent(response.Choices[0].Message.Content)
 	if err != nil {
-		return "", fmt.Errorf("failed to extract message content: %w (body: %s)", err, string(bodyBytes))
+		return "", withExit(exitAPI, fmt.Errorf("failed to extract message content: %w (body: %s)", err, string(bodyBytes)))
 	}
 
 	message := cleanCommitMessage(content)
@@ -106,7 +106,7 @@ func generateCommitMessageWithConfig(diff string, model string, configPath strin
 		if response.Choices[0].FinishReason != nil && *response.Choices[0].FinishReason != "" {
 			finishReason = *response.Choices[0].FinishReason
 		}
-		return "", fmt.Errorf("API returned empty commit message (finish_reason=%s) - raw response: %s", finishReason, string(bodyBytes))
+		return "", withExit(exitAPI, fmt.Errorf("API returned empty commit message (finish_reason=%s) - raw response: %s", finishReason, string(bodyBytes)))
 	}
 
 	return message, nil

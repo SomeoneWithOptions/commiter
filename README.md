@@ -224,4 +224,17 @@ c --version
 
 ### Exit status and output
 
-Exit `0` means success or help; exit `1` means invalid options, no changes to commit, or an operation failed. Errors and progress go to stderr. `--suggest` writes only its message to stdout; regular commits print the message and a success notice.
+Exit codes identify the failure class so scripts and agents can branch without parsing text:
+
+| Code | Meaning |
+| ---- | ------- |
+| `0`  | Success, help, or version |
+| `1`  | Unclassified error |
+| `2`  | Invalid options, or an empty/unreadable supplied message |
+| `3`  | No changes to commit |
+| `4`  | Config, API key, or model missing or invalid |
+| `5`  | OpenRouter request failed |
+| `6`  | Git operation failed (not a repository, staging, diff, commit, restore) |
+| `7`  | Commit succeeded but `git push` failed; the local commit remains |
+
+Errors and progress go to stderr. `--suggest` writes only its message to stdout; regular commits print the message and a success notice.

@@ -37,6 +37,11 @@ func defaultConfigPath() (string, error) {
 // platform's default user config path; a missing default config yields an
 // empty config, while a missing explicit config is an error.
 func loadConfig(configPath string) (cfg config, path string, err error) {
+	cfg, path, err = loadConfigUncoded(configPath)
+	return cfg, path, withExit(exitConfig, err)
+}
+
+func loadConfigUncoded(configPath string) (cfg config, path string, err error) {
 	explicitPath := configPath != ""
 	if !explicitPath {
 		configPath, err = defaultConfigPath()
@@ -66,6 +71,11 @@ func resolveOpenRouterAPIKey(configPath string) (string, error) {
 }
 
 func resolveAPIKey(cfg config, configPath string) (string, error) {
+	key, err := resolveAPIKeyUncoded(cfg, configPath)
+	return key, withExit(exitConfig, err)
+}
+
+func resolveAPIKeyUncoded(cfg config, configPath string) (string, error) {
 	if apiKey := cfg.OpenRouter.APIKey; apiKey != "" && apiKey != placeholderAPIKey {
 		return resolveAPIKeyValue(apiKey)
 	}
@@ -86,7 +96,7 @@ func resolveModel(flagModel string, cfg config, configPath string) (string, erro
 	if cfg.OpenRouter.Model != "" {
 		return cfg.OpenRouter.Model, nil
 	}
-	return "", fmt.Errorf("OpenRouter model not set; add openrouter.model to %s or pass --model", configPath)
+	return "", withExit(exitConfig, fmt.Errorf("OpenRouter model not set; add openrouter.model to %s or pass --model", configPath))
 }
 
 func resolveAPIKeyValue(value string) (string, error) {

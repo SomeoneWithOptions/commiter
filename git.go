@@ -66,12 +66,10 @@ func getStagedDiff() (string, error) {
 	}
 	diff := strings.TrimSpace(string(output))
 	if diff == "" {
-		return "", errorf("no changes to commit")
+		return "", withExit(exitNoChanges, &gitError{msg: "no changes to commit"})
 	}
 	return diff, nil
 }
-
-
 
 func commit(message string) error {
 	cmd := execCommand("git", "commit", "-m", message)
@@ -97,13 +95,15 @@ func push() error {
 	cmd := execCommand("git", "push")
 	output, err := cmd.CombinedOutput()
 	if err != nil {
-		return errorf("failed to push: %s", strings.TrimSpace(string(output)))
+		return withExit(exitPush, &gitError{msg: fmt.Sprintf("failed to push: %s", strings.TrimSpace(string(output)))})
 	}
 	return nil
 }
 
+// errorf builds a git error. Callers override the code for special cases
+// such as "no changes" or push failures.
 func errorf(format string, args ...interface{}) error {
-	return &gitError{msg: formatArgs(format, args)}
+	return withExit(exitGit, &gitError{msg: formatArgs(format, args)})
 }
 
 func formatArgs(format string, args []interface{}) string {

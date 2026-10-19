@@ -31,7 +31,12 @@ NOTES
   Default: stage all changes, generate a message, and commit. No push.
   --suggest cannot combine with --dry-run, --edit, --push, or --message-file.
   --message-file cannot combine with --edit.
-  Exit 0 on success; 1 on invalid options, no changes, or a failed operation.
+
+EXIT CODES
+  0  success           4  config, API key, or model missing
+  1  unclassified      5  OpenRouter request failed
+  2  invalid options   6  git operation failed
+  3  no changes        7  commit succeeded but push failed
 `)
 	return err
 }

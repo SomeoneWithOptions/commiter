@@ -11,7 +11,7 @@ import (
 func main() {
 	if err := run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr); err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-		os.Exit(1)
+		os.Exit(exitCodeFor(err))
 	}
 }
 
@@ -31,7 +31,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (runErr error
 	flags.BoolVar(&help, "h", false, "Show detailed help and examples")
 	showVersion := flags.Bool("version", false, "Print version and exit")
 	if err := flags.Parse(args); err != nil {
-		return err
+		return withExit(exitUsage, err)
 	}
 	if *showVersion {
 		return printVersion(stdout)
@@ -40,7 +40,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (runErr error
 		return printHelp(stdout)
 	}
 	if flags.NArg() != 0 {
-		return fmt.Errorf("unexpected argument %q; use --help for usage", flags.Arg(0))
+		return usageErrorf("unexpected argument %q; use --help for usage", flags.Arg(0))
 	}
 	messageFileSet := false
 	flags.Visit(func(f *flag.Flag) {
@@ -49,13 +49,13 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (runErr error
 		}
 	})
 	if messageFileSet && *messageFile == "" {
-		return fmt.Errorf("--message-file requires a path or - for stdin")
+		return usageErrorf("--message-file requires a path or - for stdin")
 	}
 	if *suggest && (*dryRun || *edit || *pushChanges || messageFileSet) {
-		return fmt.Errorf("--suggest cannot be combined with --dry-run, --edit, --push, or --message-file")
+		return usageErrorf("--suggest cannot be combined with --dry-run, --edit, --push, or --message-file")
 	}
 	if messageFileSet && *edit {
-		return fmt.Errorf("--message-file cannot be combined with --edit; edit the file before committing")
+		return usageErrorf("--message-file cannot be combined with --edit; edit the file before committing")
 	}
 
 	// Validate supplied messages before touching the index or calling Git.
@@ -100,9 +100,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (runErr error
 			stopProgress()
 			if err := restoreIndex(indexSnapshot); err != nil {
 				if runErr != nil {
-					runErr = fmt.Errorf("%w (also failed to restore staged state: %v)", runErr, err)
+					runErr = withExit(exitCodeFor(runErr), fmt.Errorf("%w (also failed to restore staged state: %v)", runErr, err))
 				} else {
-					runErr = fmt.Errorf("failed to restore staged state: %w", err)
+					runErr = withExit(exitGit, fmt.Errorf("failed to restore staged state: %w", err))
 				}
 			}
 		}
@@ -126,7 +126,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (runErr error
 	if restoreNeeded && (*dryRun || *suggest) {
 		if restoreErr := restoreIndex(indexSnapshot); restoreErr != nil {
 			restoreNeeded = false
-			return fmt.Errorf("failed to restore index after preview: %w", restoreErr)
+			return withExit(exitGit, fmt.Errorf("failed to restore index after preview: %w", restoreErr))
 		}
 		restoreNeeded = false
 	}
@@ -186,14 +186,14 @@ func readCommitMessage(path string, stdin io.Reader) (string, error) {
 		data, err = os.ReadFile(path)
 	}
 	if err != nil {
-		return "", fmt.Errorf("failed to read commit message from %q: %w", path, err)
+		return "", usageErrorf("failed to read commit message from %q: %w", path, err)
 	}
 	message := string(data)
 	if strings.TrimSpace(message) == "" {
-		return "", fmt.Errorf("commit message from %q is empty", path)
+		return "", usageErrorf("commit message from %q is empty", path)
 	}
 	if strings.ContainsRune(message, '\x00') {
-		return "", fmt.Errorf("commit message from %q contains a NUL byte", path)
+		return "", usageErrorf("commit message from %q contains a NUL byte", path)
 	}
 	return message, nil
 }
